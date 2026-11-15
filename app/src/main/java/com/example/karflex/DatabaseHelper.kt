@@ -90,6 +90,53 @@ class DatabaseHelper(context: Context) :
     }
 
     // =========================
+    // AUTO-COMPLETE EXPIRED RENTALS
+    // =========================
+
+    // Active -> Completed once today is past StartDate + Duration days.
+    fun completeExpiredRentals() {
+        val db = writableDatabase
+        val today = java.time.LocalDate.now()
+
+        val expiredIds = mutableListOf<String>()
+
+        db.query(
+            TABLE_TRANSACTIONS,
+            arrayOf(COL_TRANSACTION_ID, COL_DURATION, COL_START_DATE),
+            "$COL_STATUS = ?",
+            arrayOf(STATUS_ACTIVE),
+            null,
+            null,
+            null
+        ).use {
+            while (it.moveToNext()) {
+                val start = runCatching {
+                    java.time.LocalDate.parse(
+                        it.getString(it.getColumnIndexOrThrow(COL_START_DATE))
+                    )
+                }.getOrNull() ?: continue
+
+                val duration = it.getInt(it.getColumnIndexOrThrow(COL_DURATION))
+
+                if (today.isAfter(start.plusDays(duration.toLong()))) {
+                    expiredIds.add(
+                        it.getInt(it.getColumnIndexOrThrow(COL_TRANSACTION_ID)).toString()
+                    )
+                }
+            }
+        }
+
+        if (expiredIds.isEmpty()) return
+
+        val values = ContentValues().apply { put(COL_STATUS, "Completed") }
+        expiredIds.forEach { id ->
+            db.update(TABLE_TRANSACTIONS, values, "$COL_TRANSACTION_ID = ?", arrayOf(id))
+        }
+    }
+
+
+
+    // =========================
     // REGISTER USER
     // =========================
 
@@ -275,6 +322,7 @@ class DatabaseHelper(context: Context) :
     // =========================
 
     fun isVehicleRented(vehicleId: Int): Boolean {
+        completeExpiredRentals()
 
         val db = readableDatabase
 
@@ -298,6 +346,7 @@ class DatabaseHelper(context: Context) :
     // =========================
 
     fun getRentedVehicleIds(): Set<Int> {
+        completeExpiredRentals()
 
         val rentedIds = mutableSetOf<Int>()
 
@@ -333,6 +382,7 @@ class DatabaseHelper(context: Context) :
     // =========================
 
     fun getActiveRentals(userId: Int): List<Rental> {
+        completeExpiredRentals()
 
         val rentals = mutableListOf<Rental>()
 
@@ -406,6 +456,7 @@ class DatabaseHelper(context: Context) :
     // =========================
 
     fun getRentalHistory(userId: Int): List<Rental> {
+        completeExpiredRentals()
 
         val rentals = mutableListOf<Rental>()
 

@@ -171,7 +171,7 @@ class VehicleDetailActivity : AppCompatActivity() {
         val duration = etRentalDays.text.toString().trim().toIntOrNull()
         val isValid = duration != null && duration > 0 && !vehicleIsRented
 
-        btnRentVehicle.isEnabled = isValid
+        btnRentVehicle.isEnabled = !vehicleIsRented
 
         val backgroundColor = if (isValid) {
             R.color.kf_white
@@ -199,15 +199,20 @@ class VehicleDetailActivity : AppCompatActivity() {
     private fun rentVehicle() {
         val durationText = etRentalDays.text.toString().trim()
 
+
         if (durationText.isEmpty()) {
-            etRentalDays.error = "Duration is required"
+            Toast.makeText(this, "Duration must be filled.", Toast.LENGTH_SHORT).show()
             return
         }
 
         val duration = durationText.toIntOrNull()
 
         if (duration == null || duration <= 0) {
-            etRentalDays.error = "Enter a number greater than 0"
+            Toast.makeText(
+                this,
+                "Duration must be a number and more than 0",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
 
@@ -239,7 +244,7 @@ class VehicleDetailActivity : AppCompatActivity() {
 
         val startDate = SimpleDateFormat(
             "yyyy-MM-dd",
-            Locale.getDefault()
+            Locale.US
         ).format(Date())
 
         val inserted = databaseHelper.insertTransaction(
