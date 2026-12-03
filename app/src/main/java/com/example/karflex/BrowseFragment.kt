@@ -7,6 +7,7 @@ import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import android.widget.Toast
 
 class BrowseFragment : Fragment(R.layout.fragment_browse) {
 
@@ -60,6 +61,25 @@ class BrowseFragment : Fragment(R.layout.fragment_browse) {
                 loadVehicles()
             }
         }
+        fetchVehiclesFromJson()
+    }
+
+    private fun fetchVehiclesFromJson() {
+        val appContext = requireContext().applicationContext
+
+        VehicleApi.fetchVehicles(
+            appContext,
+            onSuccess = { vehicles ->
+                DatabaseHelper(appContext).saveVehicles(vehicles)
+                if (isAdded) loadVehicles()
+            },
+            onError = { message ->
+                // Only complain if there is nothing saved to show
+                if (DatabaseHelper(appContext).getVehicles().isEmpty()) {
+                    Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
+                }
+            }
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -93,7 +113,7 @@ class BrowseFragment : Fragment(R.layout.fragment_browse) {
         val rentedVehicleIds = databaseHelper.getRentedVehicleIds()
 
         // Mark rented vehicles so VehicleAdapter can display them in red.
-        val vehicles = SampleData.vehicles(selectedType).map { vehicle ->
+        val vehicles = databaseHelper.getVehicles(selectedType).map { vehicle ->
             vehicle.copy(
                 isRented = vehicle.id in rentedVehicleIds
             )

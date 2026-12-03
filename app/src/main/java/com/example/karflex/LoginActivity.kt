@@ -9,6 +9,11 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import kotlin.random.Random
+import android.Manifest
+import android.content.pm.PackageManager
+import android.telephony.SmsManager
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 
 class LoginActivity : AppCompatActivity() {
 
@@ -18,6 +23,22 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var etPassword: EditText
     private lateinit var btnLogin: Button
     private lateinit var tvRegister: TextView
+    private var pendingOtp: String = ""
+    private var pendingPhone: String = ""
+
+    // Runs after the user answers the "Allow SMS?" popup
+    private val smsPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                sendOtpAndContinue()
+            } else {
+                Toast.makeText(
+                    this,
+                    "SMS permission is required to send the OTP.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,18 +132,44 @@ class LoginActivity : AppCompatActivity() {
             phone = phone
         )
 
-        // Show OTP for emulator testing
-        Toast.makeText(
-            this,
-            "SIMULATION OTP: $otp",
-            Toast.LENGTH_LONG
-        ).show()
+        pendingOtp = otp
+        pendingPhone = phone
 
-        // Open OTP page
-        startActivity(
-            Intent(this, OtpActivity::class.java)
-        )
+        // Ask for SMS permission first if we don't have it yet
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS)
+            == PackageManager.PERMISSION_GRANTED) {
+            sendOtpAndContinue()
+        } else {
+            smsPermissionLauncher.launch(Manifest.permission.SEND_SMS)
+        }
+    }
+    private fun sendOtpAndContinue() {
+        try {
+            val smsManager = getSystemService(SmsManager::class.java)
 
+            smsManager.sendTextMessage(
+                pendingPhone,
+                null,
+                "Your KarFlex OTP code is $pendingOtp",
+                null,
+                null
+            )
+
+            Toast.makeText(
+                this,
+                "OTP sent to $pendingPhone",
+                Toast.LENGTH_SHORT
+            ).show()
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "Failed to send OTP.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        startActivity(Intent(this, OtpActivity::class.java))
         finish()
     }
 }

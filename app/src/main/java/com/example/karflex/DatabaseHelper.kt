@@ -10,7 +10,19 @@ class DatabaseHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "KarFlex.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
+
+        // Vehicle table
+        const val TABLE_VEHICLE = "Vehicle"
+
+        const val COL_V_ID = "VehicleID"
+        const val COL_V_MODEL = "ModelName"
+        const val COL_V_TYPE = "Type"
+        const val COL_V_BRAND = "Brand"
+        const val COL_V_PRICE = "PricePerDay"
+        const val COL_V_TRANSMISSION = "Transmission"
+        const val COL_V_IMAGE = "Image"
+        const val COL_V_DESCRIPTION = "Description"
 
         // Users table
         const val TABLE_USERS = "Users"
@@ -45,6 +57,7 @@ class DatabaseHelper(context: Context) :
 
         db.execSQL(createUsersTable)
 
+        createVehicleTable(db)
         createTransactionsTable(db)
     }
 
@@ -62,6 +75,97 @@ class DatabaseHelper(context: Context) :
 
         db.execSQL(createTable)
     }
+
+    private fun createVehicleTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_VEHICLE (
+                $COL_V_ID INTEGER PRIMARY KEY,
+                $COL_V_MODEL TEXT NOT NULL,
+                $COL_V_TYPE TEXT NOT NULL,
+                $COL_V_BRAND TEXT NOT NULL,
+                $COL_V_PRICE INTEGER NOT NULL,
+                $COL_V_TRANSMISSION TEXT NOT NULL,
+                $COL_V_IMAGE TEXT,
+                $COL_V_DESCRIPTION TEXT
+            )
+            """.trimIndent()
+        )
+    }
+
+    // Inserts each vehicle, or replaces it if the same VehicleID exists
+    fun saveVehicles(vehicles: List<Vehicle>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            vehicles.forEach { v ->
+                val values = ContentValues().apply {
+                    put(COL_V_ID, v.id)
+                    put(COL_V_MODEL, v.modelName)
+                    put(COL_V_TYPE, v.type)
+                    put(COL_V_BRAND, v.brand)
+                    put(COL_V_PRICE, v.pricePerDay)
+                    put(COL_V_TRANSMISSION, v.transmission)
+                    put(COL_V_IMAGE, v.image)
+                    put(COL_V_DESCRIPTION, v.description)
+                }
+                db.insertWithOnConflict(
+                    TABLE_VEHICLE,
+                    null,
+                    values,
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun getVehicles(type: String? = null): List<Vehicle> {
+        val vehicles = mutableListOf<Vehicle>()
+
+        readableDatabase.query(
+            TABLE_VEHICLE,
+            null,
+            if (type == null) null else "$COL_V_TYPE = ?",
+            if (type == null) null else arrayOf(type),
+            null,
+            null,
+            "$COL_V_ID ASC"
+        ).use {
+            while (it.moveToNext()) {
+                vehicles.add(readVehicle(it))
+            }
+        }
+
+        return vehicles
+    }
+
+    fun getVehicleById(vehicleId: Int): Vehicle? {
+        return readableDatabase.query(
+            TABLE_VEHICLE,
+            null,
+            "$COL_V_ID = ?",
+            arrayOf(vehicleId.toString()),
+            null,
+            null,
+            null
+        ).use {
+            if (it.moveToFirst()) readVehicle(it) else null
+        }
+    }
+
+    private fun readVehicle(c: android.database.Cursor) = Vehicle(
+        id = c.getInt(c.getColumnIndexOrThrow(COL_V_ID)),
+        modelName = c.getString(c.getColumnIndexOrThrow(COL_V_MODEL)),
+        type = c.getString(c.getColumnIndexOrThrow(COL_V_TYPE)),
+        brand = c.getString(c.getColumnIndexOrThrow(COL_V_BRAND)),
+        pricePerDay = c.getInt(c.getColumnIndexOrThrow(COL_V_PRICE)),
+        transmission = c.getString(c.getColumnIndexOrThrow(COL_V_TRANSMISSION)),
+        image = c.getString(c.getColumnIndexOrThrow(COL_V_IMAGE)).orEmpty(),
+        description = c.getString(c.getColumnIndexOrThrow(COL_V_DESCRIPTION)).orEmpty()
+    )
 
     override fun onUpgrade(
         db: SQLiteDatabase,
@@ -86,6 +190,10 @@ class DatabaseHelper(context: Context) :
                 ADD COLUMN $COL_STATUS TEXT NOT NULL DEFAULT '$STATUS_ACTIVE'
                 """.trimIndent()
             )
+        }
+
+        if (oldVersion < 4) {
+            createVehicleTable(db)
         }
     }
 
@@ -431,7 +539,7 @@ class DatabaseHelper(context: Context) :
                     it.getColumnIndexOrThrow(COL_STATUS)
                 )
 
-                val vehicle = SampleData.vehicleById(vehicleId)
+                val vehicle = getVehicleById(vehicleId)
 
                 if (vehicle != null) {
                     rentals.add(
@@ -505,7 +613,7 @@ class DatabaseHelper(context: Context) :
                     it.getColumnIndexOrThrow(COL_STATUS)
                 )
 
-                val vehicle = SampleData.vehicleById(vehicleId)
+                val vehicle = getVehicleById(vehicleId)
 
                 if (vehicle != null) {
                     rentals.add(
